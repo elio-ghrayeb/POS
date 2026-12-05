@@ -301,9 +301,37 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
 .emoji-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;max-height:140px;overflow-y:auto;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;margin-top:6px}
 .emoji-opt{font-size:1.2rem;text-align:center;cursor:pointer;padding:4px;border-radius:4px;transition:background 0.1s}
 .emoji-opt:hover,.emoji-opt.selected{background:var(--blue-soft)}
+/* Staff sign-in */
+body.staff-locked .pos-wrap,body.staff-locked .modal-backdrop:not(#staffLogin){visibility:hidden;pointer-events:none}
+#staffLogin{z-index:3000}
+#staffLogin .modal{width:min(94vw,420px)}
+.staff-actions{display:flex;flex-wrap:wrap;gap:8px}
+.staff-table{width:100%;border-collapse:collapse}
+.staff-table td,.staff-table th{text-align:left;padding:9px 5px;border-bottom:1px solid var(--border)}
+.staff-table button{margin:2px}
+body.server-session [data-admin]{display:none!important}
+/* Operational controls */
+.operation-strip{display:flex;flex-wrap:wrap;gap:7px;padding:8px 12px;border-top:1px solid var(--border);align-items:end}
+.operation-strip label,.operations label{display:grid;gap:4px;font-size:.75rem;color:var(--white-dim)}
+.operation-strip input,.operation-strip select,.operations input{background:var(--card);color:var(--white);border:1px solid var(--border);border-radius:5px;padding:7px;min-width:0}
+.operation-strip input{width:112px}
+.operations{display:grid;gap:12px;margin:12px 0}
+.operations[hidden]{display:none}
+.operations label:has([type=checkbox]){display:flex;align-items:center}
+.operations p{line-height:1.45;color:var(--white-dim)}
+.operations .ticket-row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.modal{max-height:92vh;overflow:auto}
+.product-card:focus-visible,button:focus-visible{outline:2px solid #80a8ff;outline-offset:2px}
+@media(max-width:760px){
+  html,body{overflow:auto;height:auto}
+  .pos-wrap{display:flex;flex-direction:column;height:auto;min-height:100vh}
+  .topbar{flex-wrap:wrap;padding:10px;min-height:52px;gap:9px}
+  .view.active{min-height:240px;max-height:65vh;overflow:auto}
+  #orderPanelOuter{min-height:440px}
+}
 </style>
 </head>
-<body>
+<body class="staff-locked">
 
 <div class="pos-wrap">
 
@@ -314,10 +342,11 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
     ELIO POS
   </div>
   <div class="topbar-divider"></div>
+  <button class="tb-btn" data-admin onclick="openAdmin()">Admin panel</button><button class="tb-btn" onclick="signOut()">Sign out</button>
   <div class="topbar-tabs">
     <button class="topbar-tab active" onclick="switchTab('register')">Register</button>
-    <button class="topbar-tab" id="tab-orders" onclick="switchTab('orders')">Orders</button>
-    <button class="topbar-tab" id="tab-inventory" onclick="switchTab('inventory')">Inventory</button>
+    <button class="topbar-tab" id="tab-orders" data-admin onclick="switchTab('orders')">Orders</button>
+    <button class="topbar-tab" id="tab-inventory" data-admin onclick="switchTab('inventory')">Inventory</button>
   </div>
   <div class="topbar-right">
     <div class="topbar-datetime" id="clock">—</div>
@@ -353,7 +382,7 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
     <div class="search-bar">
       <div class="search-input-wrap">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-        <input class="search-input" type="text" id="searchInput" placeholder="Search products…" oninput="renderProducts()">
+        <input class="search-input" type="text" id="searchInput" placeholder="Search products…" oninput="renderProducts()" onkeydown="scanBarcode(event)">
       </div>
     </div>
     <div class="category-bar" id="categoryBar"></div>
@@ -375,17 +404,24 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
   <div class="order-totals">
     <div class="totals-row"><span>Subtotal</span><span id="subtotal">$0.00</span></div>
     <div class="totals-row" id="discountRow" style="display:none"><span>Discount <span class="discount-badge" id="discountLabel"></span></span><span id="discountAmt" style="color:var(--sage)"></span></div>
-    <div class="totals-row"><span>Tax (8%)</span><span id="taxAmt">$0.00</span></div>
+    <div class="totals-row"><span>Tax</span><span id="taxAmt">$0.00</span></div>
     <div class="totals-row total"><span>Total</span><span id="totalAmt">$0.00</span></div>
   </div>
+  <div class="operation-strip">
+    <label>Service <select id="serviceMode" onchange="saveDraft()"><option>Retail</option><option>Dine-in</option><option>Takeaway</option></select></label>
+    <label>Table / name <input id="tableLabel" maxlength="40" onchange="saveDraft()"></label>
+    <button class="tb-btn" onclick="holdOrder()">Hold</button>
+    <button class="tb-btn" onclick="showTickets()">Tickets</button>
+    <button class="tb-btn" onclick="sendKitchen()">Send to kitchen</button>
+  </div>
   <div class="order-actions">
-    <button class="btn-sm" onclick="openDiscountModal()">
+    <button class="btn-sm" data-admin onclick="openDiscountModal()">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>Disc.
     </button>
     <button class="btn-sm" onclick="openNoteModal()">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Note
     </button>
-    <button class="btn-sm" onclick="openCustomItem()">
+    <button class="btn-sm" data-admin onclick="openCustomItem()">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Custom
     </button>
   </div>
@@ -420,7 +456,7 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
         <option value="cash">Cash</option><option value="card">Card</option><option value="mobile">Mobile</option>
       </select>
       <button class="tb-btn" onclick="document.getElementById('receiptDateFilter').value='';document.getElementById('receiptPayFilter').value='';document.getElementById('receiptSearch').value='';renderReceiptsList()">Clear</button>
-      <button class="tb-btn primary" onclick="exportAllReceipts()">⬇ Export All</button>
+      <button class="tb-btn primary" onclick="exportSales()">Export sales CSV</button>
     </div>
     <div class="summary-cards" id="orderSummaryCards"></div>
     <div class="orders-list">
@@ -445,7 +481,7 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
       </select>
       <div class="inv-toolbar-actions" style="margin-left:auto">
         <button class="tb-btn" onclick="saveAllStock()">💾 Save All</button>
-        <button class="tb-btn" onclick="restockAll()">📦 Restock +50</button>
+        
         <button class="tb-btn primary" onclick="openItemModal(null)">＋ Add Item</button>
       </div>
     </div>
@@ -529,18 +565,15 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
         <button class="btn-sm" onclick="setQuickCash(totalDue+50)">+$50</button>
       </div>
     </div>
-    <div id="cardSection" style="display:none;padding:18px 0;text-align:center">
-      <div style="font-size:2.3rem;margin-bottom:9px">💳</div>
-      <p style="color:var(--text-muted);font-size:0.83rem">Present card to reader</p>
-      <div style="width:70%;height:3px;background:linear-gradient(90deg,var(--blue-dim),var(--blue),var(--blue-dim));margin:14px auto;border-radius:2px;animation:scan 1.8s ease-in-out infinite"></div>
+    <div id="externalPayment" class="operations" hidden>
+      <p>Complete payment on your external terminal first.</p>
+      <label>Transaction reference <input id="externalReference" maxlength="80"></label>
+      <label><input type="checkbox" id="externalConfirmed"> Terminal approved payment</label>
     </div>
-    <div id="mobileSection" style="display:none;padding:18px 0;text-align:center">
-      <div style="font-size:2.3rem;margin-bottom:9px">📱</div>
-      <p style="color:var(--text-muted);font-size:0.83rem">Hold device near NFC reader</p>
-    </div>
+    <div id="cashShortcuts"><button class="tb-btn" onclick="setQuickCash(totalDue)">Exact cash</button></div>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal('payModal')">Cancel</button>
-      <button class="btn-primary" onclick="confirmPayment()">Confirm Payment</button>
+      <button class="btn-primary" id="paymentSubmit" onclick="confirmPayment()">Record payment</button>
     </div>
   </div>
 </div>
@@ -598,7 +631,7 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
     <input type="hidden" id="itemModalId">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div class="modal-field" style="margin-bottom:0">
-        <label>Name</label>
+        <label for="itemBarcode">Barcode / SKU</label><input class="modal-input" id="itemBarcode" maxlength="80"><label><input type="checkbox" id="itemTaxExempt"> Tax exempt</label><label>Name</label>
         <input class="modal-input" type="text" id="itemName" placeholder="e.g. Tiramisu">
       </div>
       <div class="modal-field" style="margin-bottom:0">
@@ -633,17 +666,35 @@ html,body{height:100%;font-family:'Inter',sans-serif;background:var(--bg);color:
 <div class="toast-container" id="toastContainer"></div>
 
 <!-- ════ SCRIPT ════ -->
+<div class="modal-backdrop open" id="staffLogin">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="staffLoginTitle">
+    <h2 id="staffLoginTitle">Register sign-in</h2>
+    <form class="operations" onsubmit="signIn(event)">
+      <label for="staffCode">Server code <input id="staffCode" inputmode="numeric" autocomplete="username" maxlength="12" required></label>
+      <label for="staffPassword">Password <input id="staffPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <button class="btn-primary" id="staffSignIn" disabled>Sign in</button>
+      <p id="staffStatus" role="status" aria-live="polite">Opening register…</p>
+    </form>
+  </div>
+</div>
+<div class="modal-backdrop" id="operationsModal"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('operationsModal')">×</button>
+  <h2 id="operationsTitle"></h2><div class="operations" id="operationsBody"></div>
+</div></div>
 <script>
 // ──────────────────────────────────────────────────────────────────
 // DATABASE
 // ──────────────────────────────────────────────────────────────────
-const DB_NAME='ElioPOS', DB_VER=3;
+const DB_NAME='ElioPOS', DB_VER=4;
 let db=null;
 function initDB(){
   return new Promise((res,rej)=>{
     const req=indexedDB.open(DB_NAME,DB_VER);
     req.onupgradeneeded=e=>{
       const d=e.target.result;
+      for(const store of ['tickets','refunds','movements']){
+        if(!d.objectStoreNames.contains(store)) d.createObjectStore(store,{keyPath:'id'});
+      }
       if(!d.objectStoreNames.contains('receipts')){
         const rs=d.createObjectStore('receipts',{keyPath:'id',autoIncrement:true});
         rs.createIndex('date','date',{unique:false});
@@ -656,59 +707,25 @@ function initDB(){
     req.onerror=e=>rej(e.target.error);
   });
 }
-const dbPut=(s,o)=>new Promise((r,j)=>{const t=db.transaction(s,'readwrite'),q=t.objectStore(s).put(o);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
+const dbPut=(store,value)=>writeTransaction([store], async tx=>request(tx.objectStore(store).put(value)));
 const dbGet=(s,k)=>new Promise((r,j)=>{const t=db.transaction(s,'readonly'),q=t.objectStore(s).get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
 const dbGetAll=(s)=>new Promise((r,j)=>{const t=db.transaction(s,'readonly'),q=t.objectStore(s).getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
-const dbDelete=(s,k)=>new Promise((r,j)=>{const t=db.transaction(s,'readwrite'),q=t.objectStore(s).delete(k);q.onsuccess=()=>r();q.onerror=()=>j(q.error)});
 
 // ──────────────────────────────────────────────────────────────────
 // PRODUCTS & INVENTORY
 // ──────────────────────────────────────────────────────────────────
-const SEED_PRODUCTS=[
-  {id:1, name:'Cheeseburger',    emoji:'🍔',price:12.99,cat:'Food',    stock:50},
-  {id:2, name:'Caesar Salad',    emoji:'🥗',price:9.50, cat:'Food',    stock:40},
-  {id:3, name:'Margherita Pizza',emoji:'🍕',price:14.99,cat:'Food',    stock:30},
-  {id:4, name:'Fish & Chips',    emoji:'🐟',price:13.50,cat:'Food',    stock:25},
-  {id:5, name:'Club Sandwich',   emoji:'🥪',price:10.99,cat:'Food',    stock:35},
-  {id:6, name:'Pasta Carbonara', emoji:'🍝',price:13.99,cat:'Food',    stock:20},
-  {id:7, name:'Beef Tacos',      emoji:'🌮',price:11.50,cat:'Food',    stock:45},
-  {id:8, name:'Soup of the Day', emoji:'🍲',price:7.99, cat:'Food',    stock:15},
-  {id:9, name:'Espresso',        emoji:'☕',price:3.50, cat:'Drinks',  stock:100},
-  {id:10,name:'Cappuccino',      emoji:'🧋',price:4.50, cat:'Drinks',  stock:80},
-  {id:11,name:'Fresh OJ',        emoji:'🍊',price:4.99, cat:'Drinks',  stock:60},
-  {id:12,name:'Lager Beer',      emoji:'🍺',price:5.99, cat:'Drinks',  stock:70},
-  {id:13,name:'House Wine',      emoji:'🍷',price:8.99, cat:'Drinks',  stock:40},
-  {id:14,name:'Soft Drink',      emoji:'🥤',price:2.99, cat:'Drinks',  stock:90},
-  {id:15,name:'Sparkling Water', emoji:'💧',price:2.50, cat:'Drinks',  stock:55},
-  {id:16,name:'Cheesecake',      emoji:'🍰',price:6.99, cat:'Desserts',stock:18},
-  {id:17,name:'Ice Cream',       emoji:'🍨',price:5.50, cat:'Desserts',stock:22},
-  {id:18,name:'Brownie',         emoji:'🍫',price:4.99, cat:'Desserts',stock:30},
-  {id:19,name:'Crème Brûlée',    emoji:'🍮',price:7.50, cat:'Desserts',stock:10},
-  {id:20,name:'French Fries',    emoji:'🍟',price:3.99, cat:'Sides',   stock:60},
-  {id:21,name:'Onion Rings',     emoji:'🧅',price:4.50, cat:'Sides',   stock:40},
-  {id:22,name:'Coleslaw',        emoji:'🥬',price:2.99, cat:'Sides',   stock:35},
-  {id:23,name:'Garlic Bread',    emoji:'🫓',price:3.50, cat:'Sides',   stock:50},
-];
 const LOW_STOCK=10;
 let products=[]; // live list (from DB)
 let inventory={}; // id->stock
 
-async function loadProducts(){
-  let rows=await dbGetAll('products');
-  if(!rows.length){ for(const p of SEED_PRODUCTS){await dbPut('products',p);} rows=[...SEED_PRODUCTS]; }
-  products=rows;
-}
-async function loadInventory(){
-  const rows=await dbGetAll('inventory');
-  if(!rows.length){ for(const p of SEED_PRODUCTS){await dbPut('inventory',{id:p.id,stock:p.stock});inventory[p.id]=p.stock;} }
-  else { for(const r of rows) inventory[r.id]=r.stock; }
-}
-async function saveInventoryItem(id,stock){ inventory[id]=stock; await dbPut('inventory',{id,stock}); }
+async function loadProducts(){products=await dbGetAll('products');}
+async function loadInventory(){inventory=Object.fromEntries((await dbGetAll('inventory')).map(row=>[row.id,row.stock]));}
+
 
 // ──────────────────────────────────────────────────────────────────
 // PROFILE
 // ──────────────────────────────────────────────────────────────────
-let cashierName='Alex Johnson', cashierRole='Cashier';
+let cashierName='Register operator', cashierRole='Cashier';
 function getInitials(n){return n.split(' ').filter(Boolean).map(w=>w[0]).join('').toUpperCase().slice(0,2)||'?'}
 function applyProfile(){
   const ini=getInitials(cashierName);
@@ -718,6 +735,7 @@ function applyProfile(){
   document.getElementById('profileDisplayName').textContent=cashierName+(cashierRole?` · ${cashierRole}`:'');
 }
 function toggleProfile(){
+  if(sessionStaff)return;
   const dd=document.getElementById('profileDropdown');
   const open=dd.classList.toggle('open');
   if(open){
@@ -733,6 +751,7 @@ function updateProfilePreview(){
   document.getElementById('profileDisplayName').textContent=n;
 }
 async function saveProfile(){
+  if(sessionStaff)return;
   const n=document.getElementById('profileName').value.trim();
   const r=document.getElementById('profileRole').value.trim();
   if(!n){showToast('Enter a name','⚠️');return;}
@@ -771,19 +790,20 @@ async function loadOrderNum(){
   const m=await dbGet('meta','orderNum'); if(m) orderNum=m.value;
   document.getElementById('orderNum').textContent=padNum(orderNum);
 }
-async function bumpOrderNum(){ orderNum++; await dbPut('meta',{key:'orderNum',value:orderNum}); document.getElementById('orderNum').textContent=padNum(orderNum); }
+
 function padNum(n){return '#'+String(n).padStart(4,'0')}
 
 // ──────────────────────────────────────────────────────────────────
 // TAB SWITCHING
 // ──────────────────────────────────────────────────────────────────
 function switchTab(tab){
+  if(tab!=='register'&&!isAdmin())return;
   document.querySelectorAll('.topbar-tab').forEach((t,i)=>{t.classList.toggle('active',['register','orders','inventory'][i]===tab)});
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   document.getElementById('orderPanelOuter').classList.toggle('hidden',tab!=='register');
   document.getElementById('view-'+tab).classList.add('active');
-  if(tab==='orders') renderReceiptsList();
-  if(tab==='inventory'){ renderInventory(); populateInvFilter(); }
+  if(tab==='orders') renderReceiptsList().catch(error=>showToast(error.message,'⚠️','error'));
+  if(tab==='inventory'){ renderInventory(); populateInvFilter(); refreshStock().catch(error=>showToast(error.message,'⚠️','error')); }
 }
 
 // ──────────────────────────────────────────────────────────────────
@@ -803,9 +823,13 @@ function updateInventoryBadge(){
 let selectedCat='All';
 function getCategories(){ return['All',...new Set(products.map(p=>p.cat))]; }
 function renderCategories(){
-  document.getElementById('categoryBar').innerHTML=getCategories().map(c=>
-    `<button class="cat-btn ${c===selectedCat?'active':''}" onclick="selectCat('${c}')">${c}</button>`
-  ).join('');
+  document.getElementById('categoryBar').replaceChildren(...getCategories().map(category=>{
+    const button=document.createElement('button');
+    button.className='cat-btn'+(category===selectedCat?' active':'');
+    button.textContent=category;
+    button.onclick=()=>selectCat(category);
+    return button;
+  }));
 }
 function selectCat(c){ selectedCat=c; renderCategories(); renderProducts(); }
 
@@ -816,17 +840,17 @@ function renderProducts(){
   const q=document.getElementById('searchInput').value.toLowerCase().trim();
   let list=[...products];
   if(selectedCat!=='All') list=list.filter(p=>p.cat===selectedCat);
-  if(q) list=list.filter(p=>p.name.toLowerCase().includes(q)||p.cat.toLowerCase().includes(q));
+  if(q) list=list.filter(p=>p.name.toLowerCase().includes(q)||p.cat.toLowerCase().includes(q)||(p.barcode||'').toLowerCase().includes(q));
   const grid=document.getElementById('productGrid');
   if(!list.length){grid.innerHTML=`<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);font-size:0.82rem">No products found</div>`;return;}
   grid.innerHTML=list.map(p=>{
     const stk=inventory[p.id]??p.stock??0;
     const isOut=stk===0, isLow=!isOut&&stk<=LOW_STOCK;
-    return`<div class="product-card ${isOut?'out-stock':isLow?'low-stock':''}" onclick="addItem(${p.id})" id="pc_${p.id}">
+    return`<div class="product-card ${isOut?'out-stock':isLow?'low-stock':''}" role="button" tabindex="0" aria-disabled="${isOut}" onclick="addItem(${p.id})" onkeydown="if(event.key===\x27Enter\x27||event.key===\x27 \x27){event.preventDefault();addItem(${p.id})}" id="pc_${p.id}">
       <div class="add-flash" id="fl_${p.id}"></div>
-      <div class="product-emoji">${p.emoji}</div>
-      <div class="product-category-tag">${p.cat}</div>
-      <div class="product-name">${p.name}</div>
+      <div class="product-emoji">${escapeHTML(p.emoji)}</div>
+      <div class="product-category-tag">${escapeHTML(p.cat)}</div>
+      <div class="product-name">${escapeHTML(p.name)}</div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto">
         <div class="product-price">$${Number(p.price).toFixed(2)}</div>
         <div class="stock-tag">${stk} left</div>
@@ -838,7 +862,7 @@ function renderProducts(){
 // ──────────────────────────────────────────────────────────────────
 // STATE
 // ──────────────────────────────────────────────────────────────────
-const TAX_RATE=0.08;
+let settings={business:'Elio POS',taxRate:null};
 let orderItems=[], discount=null, note='', payMethod='cash', numpadStr='';
 let totalDue=0, currentReceipt=null;
 
@@ -846,6 +870,7 @@ let totalDue=0, currentReceipt=null;
 // ADD ITEM
 // ──────────────────────────────────────────────────────────────────
 function addItem(id){
+  if(!sessionStaff)return;
   const p=products.find(x=>x.id===id); if(!p) return;
   const stk=inventory[id]??p.stock??0;
   const inCart=orderItems.find(i=>i.id===id);
@@ -855,12 +880,22 @@ function addItem(id){
   renderOrder();
   const fl=document.getElementById('fl_'+id);
   if(fl){fl.style.animation='none';fl.offsetHeight;fl.style.animation='flashAdd 0.32s ease';}
-  showToast(`${p.name} added`,'✓','success');
+  showToast(`${escapeHTML(p.name)} added`,'✓','success');
 }
-function changeQty(id,d){ const i=orderItems.findIndex(x=>x.id===id);if(i===-1)return;orderItems[i].qty+=d;if(orderItems[i].qty<=0)orderItems.splice(i,1);renderOrder(); }
+function changeQty(id,delta){
+  const item=orderItems.find(line=>line.id===id);
+  if(!item) return;
+  if(delta>0 && item.id>0 && item.qty >= (inventory[id]??0)){
+    showToast('Available stock reached','⚠️'); return;
+  }
+  item.qty+=delta;
+  if(item.qty<=0) orderItems=orderItems.filter(line=>line.id!==id);
+  renderOrder();
+}
 function removeItem(id){ orderItems=orderItems.filter(i=>i.id!==id);renderOrder(); }
 
 function renderOrder(){
+  saveDraft();
   const c=document.getElementById('orderItems');
   document.getElementById('chargeBtn').disabled=!orderItems.length;
   if(!orderItems.length){
@@ -869,7 +904,7 @@ function renderOrder(){
   }
   c.innerHTML=orderItems.map(it=>`
     <div class="order-item">
-      <div><div class="order-item-name">${it.emoji} ${it.name}</div><div class="order-item-mod">$${Number(it.price).toFixed(2)} each</div></div>
+      <div><div class="order-item-name">${escapeHTML(it.emoji)} ${escapeHTML(it.name)}</div><div class="order-item-mod">$${Number(it.price).toFixed(2)} each</div></div>
       <div class="qty-ctrl"><button class="qty-btn" onclick="changeQty(${it.id},-1)">−</button><span class="qty-num">${it.qty}</span><button class="qty-btn" onclick="changeQty(${it.id},1)">+</button></div>
       <div class="order-item-total">$${(Number(it.price)*it.qty).toFixed(2)}</div>
       <button class="remove-btn" onclick="removeItem(${it.id})">×</button>
@@ -878,13 +913,16 @@ function renderOrder(){
 }
 
 function calcTotals(){
-  const sub=orderItems.reduce((s,i)=>s+Number(i.price)*i.qty,0);
-  let disc=0;
-  if(discount){ disc=discount.type==='percent'?sub*discount.value/100:Math.min(discount.value,sub); }
-  const tax=(sub-disc)*TAX_RATE;
-  return{sub,disc,tax,total:sub-disc+tax};
+  const subtotal=orderItems.reduce((sum,item)=>sum+cents(item.price)*item.qty,0);
+  const reduction=discount?(discount.type==='percent'?Math.round(subtotal*discount.value/100):cents(discount.value)):0;
+  const saved=Math.min(subtotal,reduction);
+  const taxable=orderItems.filter(item=>!item.taxExempt).reduce((sum,item)=>sum+cents(item.price)*item.qty,0);
+  const taxableDiscount=subtotal?Math.round(saved*taxable/subtotal):0;
+  const tax=Math.round((taxable-taxableDiscount)*(settings.taxRate??0)/100);
+  return {sub:subtotal/100,disc:saved/100,tax:tax/100,total:(subtotal-saved+tax)/100};
 }
 function updateTotals(){
+  saveDraft();
   const{sub,disc,tax,total}=calcTotals(); totalDue=total;
   document.getElementById('subtotal').textContent='$'+sub.toFixed(2);
   document.getElementById('taxAmt').textContent='$'+tax.toFixed(2);
@@ -895,16 +933,30 @@ function updateTotals(){
   else dr.style.display='none';
 }
 
-function voidOrder(){
-  if(!orderItems.length)return;
-  if(!confirm('Void this entire order?'))return;
-  orderItems=[];discount=null;note='';renderOrder();showToast('Order voided','🗑️','error');
+async function voidOrder(){
+  if(checkoutBusy||ticketBusy||(!orderItems.length&&!activeTicket))return;
+  const reason=prompt('Reason for voiding this order?');
+  if(!reason?.trim())return;
+  try {
+    await writeTransaction(['tickets','meta'],async tx=>{
+      if(activeTicket){
+        const tickets=tx.objectStore('tickets');
+        const current=await request(tickets.get(activeTicket.id));
+        if(current?.revision!==activeTicket.revision||!canOpenTicket(current))throw new Error('Ticket changed. Reopen it before voiding.');
+        await request(tickets.delete(activeTicket.id));
+      }
+      await request(tx.objectStore('meta').put({key:'void:'+newKey(),value:{...snapshot(),date:new Date().toISOString(),reason:reason.trim(),cashier:cashierName}}));
+    });
+    clearOrder();
+    showToast('Order void recorded','✓','success');
+  }catch(error){showToast(error.message,'⚠️','error');}
 }
 
 // ──────────────────────────────────────────────────────────────────
 // DISCOUNT / NOTE / CUSTOM
 // ──────────────────────────────────────────────────────────────────
 function openDiscountModal(){
+  if(!isAdmin())return;
   if(discount){document.getElementById('discountType').value=discount.type;document.getElementById('discountValue').value=discount.value;}
   else document.getElementById('discountValue').value='';
   updateDiscountPreview();openModal('discountModal');
@@ -917,6 +969,7 @@ function updateDiscountPreview(){
   prev.textContent=`Saves $${amt.toFixed(2)} → New subtotal: $${(sub-amt).toFixed(2)}`;
 }
 function applyDiscount(){
+  if(!isAdmin())return;
   const type=document.getElementById('discountType').value,value=parseFloat(document.getElementById('discountValue').value);
   if(!value||isNaN(value)||value<=0){showToast('Enter a valid discount','⚠️');return;}
   if(type==='percent'&&value>100){showToast('Max 100%','⚠️');return;}
@@ -925,14 +978,15 @@ function applyDiscount(){
 function removeDiscount(){discount=null;updateTotals();closeModal('discountModal');showToast('Discount removed','✓');}
 
 function openNoteModal(){document.getElementById('noteText').value=note;openModal('noteModal');}
-function saveNote(){note=document.getElementById('noteText').value.trim();closeModal('noteModal');showToast(note?'Note saved':'Note cleared','📝');}
+function saveNote(){note=document.getElementById('noteText').value.trim();saveDraft();closeModal('noteModal');showToast(note?'Note saved':'Note cleared','📝');}
 
-function openCustomItem(){openModal('customModal');}
+function openCustomItem(){if(isAdmin())openModal('customModal');}
 function addCustomItem(){
+  if(!isAdmin())return;
   const name=document.getElementById('customName').value.trim(),price=parseFloat(document.getElementById('customPrice').value);
   if(!name){showToast('Enter a name','⚠️');return;}
-  if(isNaN(price)||price<0){showToast('Enter a valid price','⚠️');return;}
-  orderItems.push({id:Date.now(),name,emoji:'🏷️',price,qty:1,cat:'Custom'});
+  if(!Number.isFinite(price)||price<0||price>1000000){showToast('Enter a valid price','⚠️');return;}
+  orderItems.push({id:-Date.now(),name,emoji:'🏷️',price:cents(price)/100,qty:1,cat:'Custom'});
   document.getElementById('customName').value='';document.getElementById('customPrice').value='';
   renderOrder();closeModal('customModal');showToast(`${name} added`,'✓','success');
 }
@@ -945,18 +999,21 @@ function selectPayMethod(btn){
   btn.classList.add('selected');payMethod=btn.dataset.method;
 }
 function openPayModal(){
-  if(!orderItems.length)return;
+  if(!orderItems.length || checkoutBusy)return;
+  if(settings.taxRate===null){if(isAdmin())openSetup();else showToast('Ask the admin to complete register setup','⚠️');return;}
   numpadStr='';document.getElementById('numpadDisplay').textContent='$0.00';
   document.getElementById('payDue').textContent='$'+totalDue.toFixed(2);
   document.getElementById('cashSection').style.display=payMethod==='cash'?'':'none';
-  document.getElementById('cardSection').style.display=payMethod==='card'?'':'none';
-  document.getElementById('mobileSection').style.display=payMethod==='mobile'?'':'none';
+  field('externalPayment').hidden=payMethod==='cash';
+  field('cashShortcuts').hidden=payMethod!=='cash';
+  field('externalReference').value='';
+  field('externalConfirmed').checked=false;
   openModal('payModal');
 }
 function numpadPress(k){
   if(k==='⌫') numpadStr=numpadStr.slice(0,-1);
   else if(k==='.'){if(!numpadStr.includes('.'))numpadStr+='.';}
-  else if(numpadStr.length<8) numpadStr+=k;
+  else if(numpadStr.length<12 && (numpadStr.split('.')[1]?.length??0)<2) numpadStr+=k;
   document.getElementById('numpadDisplay').textContent='$'+(parseFloat(numpadStr)||0).toFixed(2);
 }
 function setQuickCash(a){numpadStr=a.toFixed(2);document.getElementById('numpadDisplay').textContent='$'+a.toFixed(2);}
@@ -965,21 +1022,61 @@ function setQuickCash(a){numpadStr=a.toFixed(2);document.getElementById('numpadD
 // CONFIRM PAYMENT
 // ──────────────────────────────────────────────────────────────────
 async function confirmPayment(){
-  let cashGiven=0;
-  if(payMethod==='cash'){cashGiven=parseFloat(numpadStr)||0;if(cashGiven<totalDue){showToast('Amount is less than total','⚠️');return;}}
-  const{sub,disc,tax,total}=calcTotals();
-  const receipt={
-    orderNum:padNum(orderNum),date:new Date().toISOString(),cashier:cashierName,role:cashierRole,
-    items:orderItems.map(i=>({...i})),subtotal:sub,discount:disc,discountInfo:discount,
-    tax,total,payMethod,cashGiven:payMethod==='cash'?cashGiven:null,
-    change:payMethod==='cash'?cashGiven-total:0,note
-  };
-  const savedId=await dbPut('receipts',receipt); receipt.id=savedId; currentReceipt=receipt;
-  for(const item of orderItems){
-    if(inventory[item.id]!==undefined) await saveInventoryItem(item.id,Math.max(0,inventory[item.id]-item.qty));
+  if(!sessionStaff || settings.taxRate===null || checkoutBusy || ticketBusy || !orderItems.length) return;
+  const employee=sessionStaff;
+  const payment=payMethod;
+  const totals=calcTotals();
+  const cashGiven=payment==='cash'?cents(Number(numpadStr)||0):0;
+  const reference=field('externalReference').value.trim();
+  if(payment==='cash' && cashGiven<cents(totals.total)) return showToast('Cash received is below the total','⚠️');
+  if(payment!=='cash' && (!reference || !field('externalConfirmed').checked)) return showToast('Confirm the external payment and enter its reference','⚠️');
+  checkoutBusy=true;
+  field('paymentSubmit').disabled=true;
+  let receipt;
+  try {
+    const items=structuredClone(orderItems);
+    const ticket=activeTicket;
+    receipt=await writeTransaction(['receipts','inventory','movements','meta','tickets','products'],async tx=>{
+      const tickets=tx.objectStore('tickets');
+      if(ticket){
+        const current=await request(tickets.get(ticket.id));
+        if(current?.revision!==ticket.revision||!canOpenTicket(current,employee)) throw new Error('Ticket changed in another tab. Reopen it before checkout.');
+      }
+      const meta=tx.objectStore('meta');
+      const currentStaff=(await request(meta.get(staffKey(employee.code))))?.value;
+      if(!currentStaff?.active) throw new Error('This account has been disabled. Sign out and contact the administrator.');
+      const previous=await request(meta.get('sale:'+draftId));
+      if(previous) return request(tx.objectStore('receipts').get(previous.value));
+      const sequence=(await request(meta.get('orderNum')))?.value??1;
+      for(const item of items.filter(line=>line.id>0)){
+        if(!await request(tx.objectStore('products').get(item.id))) throw new Error(item.name+' was removed from the catalogue.');
+        await moveStock(tx,item.id,-item.qty,'Sale '+padNum(sequence));
+      }
+      const record={orderNum:padNum(sequence),date:new Date().toISOString(),cashier:cashierName,role:cashierRole,
+        staffCode:employee.code,items,subtotal:totals.sub,discount:totals.disc,discountInfo:discount,tax:totals.tax,total:totals.total,
+        payMethod:payment,cashGiven:payment==='cash'?cashGiven/100:null,change:payment==='cash'?(cashGiven-cents(totals.total))/100:0,
+        note,taxRate:settings.taxRate,business:settings.business,reference:payment==='cash'?'':reference,
+        service:field('serviceMode').value,table:field('tableLabel').value.trim()};
+      record.id=await request(tx.objectStore('receipts').add(record));
+      await request(meta.put({key:'orderNum',value:sequence+1}));
+      await request(meta.add({key:'sale:'+draftId,value:record.id}));
+      if(ticket) await request(tickets.delete(ticket.id));
+      return record;
+    });
+  } catch(error){
+    showToast(error.message||'Checkout failed','⚠️','error');
+    await refreshStock().catch(()=>{});
+  } finally {
+    checkoutBusy=false;
+    field('paymentSubmit').disabled=false;
   }
-  updateInventoryBadge(); renderProducts();
-  closeModal('payModal'); openReceiptModal(receipt);
+  if(!receipt) return;
+  currentReceipt=receipt;
+  clearOrder();
+  closeModal('payModal');
+  openReceiptModal(receipt);
+  await refreshStock();
+  await loadOrderNum();
 }
 
 function openReceiptModal(r){
@@ -989,26 +1086,28 @@ function openReceiptModal(r){
   document.getElementById('rTotal').textContent='$'+r.total.toFixed(2);
   const rd=document.getElementById('rDiscountRow');
   if(r.discount>0){rd.style.display='flex';document.getElementById('rDiscount').textContent='-$'+r.discount.toFixed(2);}else rd.style.display='none';
-  document.getElementById('receiptItems').innerHTML=r.items.map(i=>`<div class="receipt-row"><span>${i.emoji} ${i.name} × ${i.qty}</span><span>$${(Number(i.price)*i.qty).toFixed(2)}</span></div>`).join('');
+  document.getElementById('receiptItems').innerHTML=r.items.map(i=>`<div class="receipt-row"><span>${escapeHTML(i.emoji)} ${escapeHTML(i.name)} × ${i.qty}</span><span>$${(Number(i.price)*i.qty).toFixed(2)}</span></div>`).join('');
   const cr=document.getElementById('changeRow');
   if(r.payMethod==='cash'&&r.change>0){cr.style.display='flex';document.getElementById('changeAmt').textContent='$'+r.change.toFixed(2);}else cr.style.display='none';
+  field('receiptPrint')?.remove();
+  field('receiptModal').querySelector('.receipt-modal').append(
+    Object.assign(button('Print receipt',()=>printDocument(buildReceiptHTML(r))),{id:'receiptPrint'})
+  );
   openModal('receiptModal');
 }
 
-async function newOrder(){
-  orderItems=[];discount=null;note='';await bumpOrderNum();renderOrder();closeModal('receiptModal');showToast('New order started','🆕','success');
-}
+function newOrder(){closeModal('receiptModal');}
 
 // ──────────────────────────────────────────────────────────────────
 // RECEIPT DOWNLOAD
 // ──────────────────────────────────────────────────────────────────
 function buildReceiptHTML(r){
   const date=new Date(r.date).toLocaleString('en-US',{dateStyle:'full',timeStyle:'short'});
-  const rows=r.items.map(i=>`<tr><td>${i.emoji} ${i.name}</td><td style="text-align:center">${i.qty}</td><td style="text-align:right">$${Number(i.price).toFixed(2)}</td><td style="text-align:right">$${(Number(i.price)*i.qty).toFixed(2)}</td></tr>`).join('');
+  const rows=r.items.map(i=>`<tr><td>${escapeHTML(i.emoji)} ${escapeHTML(i.name)}</td><td style="text-align:center">${i.qty}</td><td style="text-align:right">$${Number(i.price).toFixed(2)}</td><td style="text-align:right">$${(Number(i.price)*i.qty).toFixed(2)}</td></tr>`).join('');
   const discRow=r.discount>0?`<tr><td colspan="3" style="text-align:right;color:#2E9B7E">Discount</td><td style="text-align:right;color:#2E9B7E">-$${r.discount.toFixed(2)}</td></tr>`:'';
   const changeRow=r.payMethod==='cash'&&r.change>0?`<p style="background:#e6f7f3;border:1px solid #2E9B7E;border-radius:6px;padding:9px 13px;font-weight:700;color:#1a6b54;margin-top:12px;display:flex;justify-content:space-between"><span>Change Due</span><span>$${r.change.toFixed(2)}</span></p>`:'';
-  const noteRow=r.note?`<p style="margin-top:12px;padding:9px 13px;background:#f4f4f4;border-radius:6px;font-size:0.83rem;color:#555"><strong>Note:</strong> ${r.note}</p>`:'';
-  return`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Receipt ${r.orderNum} — Elio POS</title>
+  const noteRow=r.note?`<p style="margin-top:12px;padding:9px 13px;background:#f4f4f4;border-radius:6px;font-size:0.83rem;color:#555"><strong>Note:</strong> ${escapeHTML(r.note)}</p>`:'';
+  return`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Receipt ${escapeHTML(r.orderNum)} — Elio POS</title>
 <style>
   body{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;max-width:460px;margin:40px auto;padding:22px;color:#111;background:#fff}
   .logo{font-size:1.6rem;font-weight:900;color:#0a0a0a;letter-spacing:0.08em;margin-bottom:2px}
@@ -1027,10 +1126,10 @@ function buildReceiptHTML(r){
   .pay-badge{display:inline-block;padding:2px 9px;border-radius:11px;font-size:0.65rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:#e8eeff;color:#1E56D9}
   .footer{margin-top:26px;text-align:center;font-size:0.7rem;color:#bbb;border-top:1px dashed #ddd;padding-top:14px}
 </style></head><body>
-  <div class="logo">ELIO<span>·</span>POS</div>
+  <div class="logo">${escapeHTML(r.business||"Elio POS")}</div>
   <div class="subtitle">Point of Sale System</div>
-  <div class="order-num">${r.orderNum}</div>
-  <div class="meta"><strong>Date:</strong> ${date}<br><strong>Cashier:</strong> ${r.cashier}${r.role?` (${r.role})`:''}<br><strong>Payment:</strong> <span class="pay-badge">${r.payMethod}</span></div>
+  <div class="order-num">${escapeHTML(r.orderNum)}</div>
+  <div class="meta"><strong>Date:</strong> ${date}<br><strong>Cashier:</strong> ${escapeHTML(r.cashier)}${r.role?` (${escapeHTML(r.role)})`:''}<br><strong>Payment:</strong> <span class="pay-badge">${escapeHTML(r.payMethod)}</span><br>${escapeHTML([r.service,r.table,r.reference].filter(Boolean).join(" · "))}</div>
   <table><thead><tr><th>Item</th><th style="text-align:center">Qty</th><th style="text-align:right">Price</th><th style="text-align:right">Total</th></tr></thead><tbody>${rows}</tbody></table>
   <div class="totals">
     <table><tr><td colspan="3">Subtotal</td><td style="text-align:right">$${r.subtotal.toFixed(2)}</td></tr>${discRow}<tr><td colspan="3">Tax (8%)</td><td style="text-align:right">$${r.tax.toFixed(2)}</td></tr></table>
@@ -1043,7 +1142,7 @@ function buildReceiptHTML(r){
 function downloadReceiptFile(r){
   const b=new Blob([buildReceiptHTML(r)],{type:'text/html'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(b);
-  a.download=`Elio-Receipt-${r.orderNum}-${new Date(r.date).toISOString().slice(0,10)}.html`;
+  a.download=`Elio-Receipt-${escapeHTML(r.orderNum)}-${new Date(r.date).toISOString().slice(0,10)}.html`;
   a.click(); URL.revokeObjectURL(a.href); showToast('Receipt downloaded','⬇️','success');
 }
 function downloadCurrentReceipt(){if(currentReceipt)downloadReceiptFile(currentReceipt);}
@@ -1052,22 +1151,24 @@ function downloadCurrentReceipt(){if(currentReceipt)downloadReceiptFile(currentR
 // ORDERS VIEW
 // ──────────────────────────────────────────────────────────────────
 async function renderReceiptsList(){
-  const receipts=await dbGetAll('receipts');
+  const {receipts,refunds:refundRows}=await readLedger();
   receipts.sort((a,b)=>new Date(b.date)-new Date(a.date));
   const today=new Date().toDateString();
   const td=receipts.filter(r=>new Date(r.date).toDateString()===today);
-  const allT=receipts.reduce((s,r)=>s+r.total,0);
+  const refunds=new Map(refundRows.map(row=>[row.id,row]));
+  const paid=receipts.filter(row=>!refunds.has(row.id));
+  const allT=paid.reduce((sum,row)=>sum+cents(row.total),0)/100;
   document.getElementById('orderSummaryCards').innerHTML=`
-    <div class="sum-card"><div class="label">Today's Sales</div><div class="value blue">$${td.reduce((s,r)=>s+r.total,0).toFixed(2)}</div><div class="sub">${td.length} orders today</div></div>
-    <div class="sum-card"><div class="label">All-Time Revenue</div><div class="value blue">$${allT.toFixed(2)}</div><div class="sub">${receipts.length} total orders</div></div>
-    <div class="sum-card"><div class="label">Avg Order Value</div><div class="value sage">$${receipts.length?(allT/receipts.length).toFixed(2):'0.00'}</div><div class="sub">across all orders</div></div>
-    <div class="sum-card"><div class="label">Items Sold</div><div class="value">${receipts.reduce((s,r)=>s+r.items.reduce((a,i)=>a+i.qty,0),0)}</div><div class="sub">total quantity</div></div>`;
+    <div class="sum-card"><div class="label">Today's Unrefunded Sales</div><div class="value blue">$${td.filter(row=>!refunds.has(row.id)).reduce((s,r)=>s+r.total,0).toFixed(2)}</div><div class="sub">${td.length} orders today</div></div>
+    <div class="sum-card"><div class="label">Net Collected</div><div class="value blue">$${allT.toFixed(2)}</div><div class="sub">${receipts.length} total orders</div></div>
+    <div class="sum-card"><div class="label">Avg Order Value</div><div class="value sage">$${paid.length?(allT/paid.length).toFixed(2):'0.00'}</div><div class="sub">across paid orders</div></div>
+    <div class="sum-card"><div class="label">Items Sold</div><div class="value">${paid.reduce((s,r)=>s+r.items.reduce((a,i)=>a+i.qty,0),0)}</div><div class="sub">total quantity</div></div>`;
   const q=document.getElementById('receiptSearch').value.toLowerCase();
   const dateF=document.getElementById('receiptDateFilter').value;
   const payF=document.getElementById('receiptPayFilter').value;
   let f=receipts;
   if(q) f=f.filter(r=>r.orderNum.toLowerCase().includes(q)||r.cashier.toLowerCase().includes(q));
-  if(dateF) f=f.filter(r=>r.date.startsWith(dateF));
+  if(dateF) f=f.filter(r=>businessDay(r.date)===dateF);
   if(payF) f=f.filter(r=>r.payMethod===payF);
   const empty=document.getElementById('ordersEmpty'),tbody=document.getElementById('receiptsTableBody');
   if(!f.length){tbody.innerHTML='';empty.style.display='';return;} empty.style.display='none';
@@ -1075,16 +1176,16 @@ async function renderReceiptsList(){
     const d=new Date(r.date);
     const cnt=r.items.reduce((s,i)=>s+i.qty,0);
     return`<tr onclick="viewReceiptDetail(${r.id})">
-      <td><span class="receipt-order-num">${r.orderNum}</span></td>
+      <td><span class="receipt-order-num">${escapeHTML(r.orderNum)}${refunds.has(r.id)?" · Refunded":""}</span></td>
       <td>${d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})} <span style="color:var(--text-muted)">${d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</span></td>
       <td>${cnt} item${cnt!==1?'s':''}</td>
-      <td><span class="pay-pill ${r.payMethod}">${r.payMethod}</span></td>
-      <td style="color:var(--text-muted)">${r.cashier}</td>
+      <td><span class="pay-pill ${escapeHTML(r.payMethod)}">${escapeHTML(r.payMethod)}</span></td>
+      <td style="color:var(--text-muted)">${escapeHTML(r.cashier)}</td>
       <td style="text-align:right;font-weight:700;color:var(--white)">$${r.total.toFixed(2)}</td>
       <td><div class="action-btns" onclick="event.stopPropagation()">
         <button class="icon-btn" onclick="viewReceiptDetail(${r.id})">👁 View</button>
         <button class="icon-btn" onclick="downloadById(${r.id})">⬇ DL</button>
-        <button class="icon-btn danger" onclick="deleteReceipt(${r.id})">🗑</button>
+        ${refunds.has(r.id)?"":`<button class="icon-btn danger" onclick="deleteReceipt(${r.id})">Refund</button>`}
       </div></td>
     </tr>`;
   }).join('');
@@ -1094,9 +1195,10 @@ async function viewReceiptDetail(id){
   const d=new Date(r.date);
   document.getElementById('rdNum').textContent=r.orderNum;
   document.getElementById('rdDate').textContent=d.toLocaleString('en-US',{dateStyle:'full',timeStyle:'short'});
-  document.getElementById('rdMethod').innerHTML=`<span class="pay-pill ${r.payMethod}">${r.payMethod}</span>`;
-  document.getElementById('rdNote').textContent=r.note?`📝 ${r.note}`:'';
-  document.getElementById('rdItems').innerHTML=`<div style="font-size:0.62rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:7px;font-weight:700">Items</div>`+r.items.map(i=>`<div class="rdetail-item"><span>${i.emoji} ${i.name} × ${i.qty}</span><span>$${(Number(i.price)*i.qty).toFixed(2)}</span></div>`).join('');
+  document.getElementById('rdMethod').innerHTML=`<span class="pay-pill ${escapeHTML(r.payMethod)}">${escapeHTML(r.payMethod)}</span>`;
+  const refund=await dbGet('refunds',id);
+  field('rdNote').textContent=[r.note,r.reference&&'Payment reference '+r.reference,refund&&'Refunded '+new Date(refund.date).toLocaleString()+' · '+refund.reason].filter(Boolean).join(' · ');
+  document.getElementById('rdItems').innerHTML=`<div style="font-size:0.62rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:7px;font-weight:700">Items</div>`+r.items.map(i=>`<div class="rdetail-item"><span>${escapeHTML(i.emoji)} ${escapeHTML(i.name)} × ${i.qty}</span><span>$${(Number(i.price)*i.qty).toFixed(2)}</span></div>`).join('');
   const dRow=r.discount>0?`<div class="rdetail-row"><span>Discount</span><span style="color:var(--sage)">-$${r.discount.toFixed(2)}</span></div>`:'';
   const cRow=r.payMethod==='cash'&&r.change>0?`<div class="rdetail-row" style="color:var(--sage);font-weight:700"><span>Cash Given</span><span>$${r.cashGiven.toFixed(2)}</span></div><div class="rdetail-row" style="color:var(--sage);font-weight:700"><span>Change</span><span>$${r.change.toFixed(2)}</span></div>`:'';
   document.getElementById('rdTotals').innerHTML=`<div class="rdetail-row"><span>Subtotal</span><span>$${r.subtotal.toFixed(2)}</span></div>${dRow}<div class="rdetail-row"><span>Tax (8%)</span><span>$${r.tax.toFixed(2)}</span></div>${cRow}<div class="rdetail-row grand"><span>Total Paid</span><span>$${r.total.toFixed(2)}</span></div>`;
@@ -1104,20 +1206,27 @@ async function viewReceiptDetail(id){
   openModal('receiptDetailModal');
 }
 async function downloadById(id){ const r=await dbGet('receipts',id); if(r)downloadReceiptFile(r); }
-async function deleteReceipt(id){ if(!confirm('Delete this receipt permanently?'))return; await dbDelete('receipts',id); renderReceiptsList(); showToast('Receipt deleted','🗑️','error'); }
-async function exportAllReceipts(){
-  const receipts=await dbGetAll('receipts');
-  if(!receipts.length){showToast('No receipts to export','⚠️');return;}
-  const allT=receipts.reduce((s,r)=>s+r.total,0);
-  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>All Receipts — Elio POS</title>
-<style>body{font-family:Helvetica,Arial,sans-serif;max-width:960px;margin:36px auto;padding:22px;color:#111}h1{font-size:1.6rem;font-weight:900;letter-spacing:0.06em}h1 span{color:#1E56D9}.sub{font-size:0.78rem;color:#aaa;margin-bottom:26px}table{width:100%;border-collapse:collapse}th{font-size:0.65rem;text-transform:uppercase;letter-spacing:0.06em;color:#aaa;padding:7px 9px;border-bottom:2px solid #eee;text-align:left}td{padding:9px;border-bottom:1px solid #f2f2f2;font-size:0.83rem}.tr{font-weight:800;background:#f7f8fb;color:#1E56D9}@media print{body{margin:0}}</style></head><body>
-  <h1>ELIO<span>·</span>POS — All Receipts</h1>
-  <div class="sub">Exported ${new Date().toLocaleString()} · ${receipts.length} orders · Total: $${allT.toFixed(2)}</div>
-  <table><thead><tr><th>Order #</th><th>Date</th><th>Cashier</th><th>Items</th><th>Method</th><th>Subtotal</th><th>Tax</th><th>Discount</th><th>Total</th></tr></thead>
-  <tbody>${receipts.sort((a,b)=>new Date(b.date)-new Date(a.date)).map(r=>`<tr><td><strong>${r.orderNum}</strong></td><td>${new Date(r.date).toLocaleString('en-US',{dateStyle:'short',timeStyle:'short'})}</td><td>${r.cashier}</td><td>${r.items.map(i=>`${i.name}×${i.qty}`).join(', ')}</td><td>${r.payMethod}</td><td>$${r.subtotal.toFixed(2)}</td><td>$${r.tax.toFixed(2)}</td><td>${r.discount>0?'-$'+r.discount.toFixed(2):'—'}</td><td><strong>$${r.total.toFixed(2)}</strong></td></tr>`).join('')}
-  <tr class="tr"><td colspan="8" style="text-align:right">Grand Total</td><td>$${allT.toFixed(2)}</td></tr></tbody></table></body></html>`;
-  const b=new Blob([html],{type:'text/html'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`Elio-All-Receipts-${new Date().toISOString().slice(0,10)}.html`;a.click();URL.revokeObjectURL(a.href);showToast(`${receipts.length} receipts exported`,'⬇️','success');
+async function deleteReceipt(id){
+  if(!isAdmin())return;
+  const receipt=await dbGet('receipts',id);
+  if(!receipt || await dbGet('refunds',id)) return showToast('This sale is already refunded','⚠️');
+  const reason=prompt('Enter the reason for this full refund.');
+  if(!reason?.trim()) return;
+  if(!confirm(receipt.payMethod==='cash'?'Confirm cash was returned to the customer.':'Confirm the refund was completed on the external payment terminal.')) return;
+  const restock=confirm('Return all available catalogue items on this sale to stock?');
+  try {
+    await writeTransaction(['refunds','inventory','products','movements'],async tx=>{
+      await request(tx.objectStore('refunds').add({id,date:new Date().toISOString(),reason:reason.trim(),cashier:cashierName,staffCode:sessionStaff.code,total:receipt.total,payMethod:receipt.payMethod,restock}));
+      if(restock) for(const item of receipt.items.filter(line=>line.id>0)){
+        if(await request(tx.objectStore('products').get(item.id))) await moveStock(tx,item.id,item.qty,'Refund '+receipt.orderNum);
+      }
+    });
+    await refreshStock();
+    await renderReceiptsList();
+    showToast('Refund recorded','✓','success');
+  } catch(error){showToast(error.message||'Refund could not be recorded','⚠️','error');}
 }
+
 
 // ──────────────────────────────────────────────────────────────────
 // INVENTORY VIEW
@@ -1141,14 +1250,14 @@ function renderInventory(){
     const badgeLabel=isOut?'Out':isLow?'Low':'In Stock';
     return`<div class="inv-card ${isOut?'out':isLow?'low':''}">
       <div class="inv-card-top">
-        <div class="inv-emoji">${p.emoji}</div>
-        <div class="inv-info"><div class="inv-name">${p.name}</div><div class="inv-cat">${p.cat}</div><div class="inv-price">$${Number(p.price).toFixed(2)}</div></div>
+        <div class="inv-emoji">${escapeHTML(p.emoji)}</div>
+        <div class="inv-info"><div class="inv-name">${escapeHTML(p.name)}</div><div class="inv-cat">${escapeHTML(p.cat)}</div><div class="inv-price">$${Number(p.price).toFixed(2)}</div></div>
         <span class="inv-status-badge ${badgeClass}">${badgeLabel}</span>
       </div>
       <div class="stock-bar-wrap"><div class="stock-bar-bg"><div class="stock-bar-fill ${fillClass}" style="width:${Math.max(0,pct)}%"></div></div><div class="stock-num">${stk}</div></div>
       <div class="inv-qty-ctrl">
         <button class="inv-qty-btn" onclick="adjustStock(${p.id},-1)">−</button>
-        <input class="inv-qty-input" type="number" id="sinput_${p.id}" value="${stk}" min="0" onchange="pendingStock[${p.id}]=parseInt(this.value)||0">
+        <input class="inv-qty-input" type="number" id="sinput_${p.id}" value="${pendingStock[p.id]??stk}" min="0" max="1000000" onchange="pendingStock[${p.id}]=this.value===\x27\x27?NaN:Number(this.value)">
         <button class="inv-qty-btn" onclick="adjustStock(${p.id},1)">+</button>
         <button class="save-stock-btn" onclick="saveStockInput(${p.id})">Save</button>
       </div>
@@ -1162,13 +1271,17 @@ function renderInventory(){
 
 const pendingStock={};
 function adjustStock(id,d){ const inp=document.getElementById('sinput_'+id);if(!inp)return;const nv=Math.max(0,(parseInt(inp.value)||0)+d);inp.value=nv;pendingStock[id]=nv; }
-async function saveStockInput(id){ const inp=document.getElementById('sinput_'+id);const nv=Math.max(0,parseInt(inp?.value)||0);await saveInventoryItem(id,nv);renderInventory();renderProducts();updateInventoryBadge();showToast('Stock updated','✓','success'); }
-async function saveAllStock(){ for(const[id,val]of Object.entries(pendingStock)){await saveInventoryItem(parseInt(id),Math.max(0,val));}Object.keys(pendingStock).forEach(k=>delete pendingStock[k]);renderInventory();renderProducts();updateInventoryBadge();showToast('All stock saved','✓','success'); }
-async function restockAll(){ if(!confirm('Add 50 units to every product?'))return;for(const p of products){await saveInventoryItem(p.id,(inventory[p.id]??0)+50);}renderInventory();renderProducts();updateInventoryBadge();showToast('Restocked +50 all','📦','success'); }
+async function saveStockInput(id){
+  const input=field('sinput_'+id);
+  if(!input?.value || !validStock(Number(input.value))) return showToast('Enter a whole stock quantity from 0 to 1,000,000','⚠️');
+  await saveStockCounts([[id,Number(input.value)]]);
+}
+async function saveAllStock(){await saveStockCounts(Object.entries(pendingStock).map(([id,value])=>[Number(id),value]));}
+
 
 function populateInvFilter(){
   const cats=[...new Set(products.map(p=>p.cat))];
-  document.getElementById('invCatFilter').innerHTML=`<option value="">All Categories</option>`+cats.map(c=>`<option>${c}</option>`).join('');
+  document.getElementById('invCatFilter').innerHTML=`<option value="">All Categories</option>`+cats.map(c=>`<option>${escapeHTML(c)}</option>`).join('');
 }
 
 // ──────────────────────────────────────────────────────────────────
@@ -1178,7 +1291,10 @@ const EMOJIS=['🍔','🍕','🥗','🍟','🥪','🍝','🌮','🍲','🐟','�
 let editingItemId=null;
 
 function openItemModal(id){
+  if(!isAdmin())return;
   editingItemId=id;
+  field('itemTaxExempt').checked=Boolean(products.find(product=>product.id===id)?.taxExempt);
+  field('itemBarcode').value=products.find(product=>product.id===id)?.barcode??'';
   const title=document.getElementById('itemModalTitle');
   title.innerHTML=`<button class="modal-close" onclick="closeModal('itemModal')">×</button>${id?'Edit Item':'Add New Item'}`;
   // Emoji grid
@@ -1186,7 +1302,7 @@ function openItemModal(id){
   document.getElementById('emojiGrid').innerHTML=EMOJIS.map(e=>`<div class="emoji-opt" onclick="pickEmoji('${e}')">${e}</div>`).join('');
   // Category suggestions
   const cats=[...new Set(products.map(p=>p.cat))];
-  document.getElementById('catSuggestions').innerHTML=cats.map(c=>`<option value="${c}">`).join('');
+  document.getElementById('catSuggestions').innerHTML=cats.map(c=>`<option value="${escapeHTML(c)}">`).join('');
   if(id){
     const p=products.find(x=>x.id===id);
     if(!p)return;
@@ -1200,76 +1316,73 @@ function openItemModal(id){
     document.getElementById('itemName').value='';
     document.getElementById('itemPrice').value='';
     document.getElementById('itemCat').value='';
-    document.getElementById('itemStock').value='50';
+    document.getElementById('itemStock').value='0';
     inp.value='🏷️';
     highlightEmoji('🏷️');
   }
+  field('itemStock').disabled=Boolean(id);
   openModal('itemModal');
 }
 function pickEmoji(e){ document.getElementById('itemEmoji').value=e; highlightEmoji(e); }
 function highlightEmoji(e){ document.querySelectorAll('.emoji-opt').forEach(el=>{el.classList.toggle('selected',el.textContent===e);}); }
 
 async function saveItem(){
-  const name=document.getElementById('itemName').value.trim();
-  const price=parseFloat(document.getElementById('itemPrice').value);
-  const cat=document.getElementById('itemCat').value.trim();
-  const stock=parseInt(document.getElementById('itemStock').value)||0;
-  const emoji=document.getElementById('itemEmoji').value.trim()||'🏷️';
-  if(!name){showToast('Enter a product name','⚠️');return;}
-  if(isNaN(price)||price<0){showToast('Enter a valid price','⚠️');return;}
-  if(!cat){showToast('Enter a category','⚠️');return;}
-
-  if(editingItemId){
-    // UPDATE existing
-    const idx=products.findIndex(p=>p.id===editingItemId);
-    if(idx===-1)return;
-    const updated={...products[idx],name,price,cat,emoji};
-    await dbPut('products',updated);
-    products[idx]=updated;
-    await saveInventoryItem(editingItemId,stock);
-    showToast(`${name} updated`,'✓','success');
-  } else {
-    // CREATE new
-    const newId=Date.now();
-    const newProduct={id:newId,name,price,cat,emoji,stock};
-    await dbPut('products',newProduct);
-    await saveInventoryItem(newId,stock);
-    products.push(newProduct);
-    showToast(`${name} added to catalogue`,'✓','success');
+  if(!isAdmin())return;
+  const name=field('itemName').value.trim(), cat=field('itemCat').value.trim();
+  const barcode=field('itemBarcode').value.trim(), price=Number(field('itemPrice').value);
+  const stock=Number(field('itemStock').value);
+  const emoji=field('itemEmoji').value.trim()||'🏷️';
+  if(!name||!cat||!field('itemPrice').value||!Number.isFinite(price)||price<0||price>1000000||!validStock(stock)){
+    return showToast('Enter a name, category, valid price and stock quantity','⚠️');
   }
-
-  closeModal('itemModal');
-  renderCategories(); renderProducts(); renderInventory();
-  populateInvFilter(); updateInventoryBadge();
+  const id=editingItemId??Date.now();
+  try{
+    await writeTransaction(['products','inventory','movements'],async tx=>{
+      const catalog=tx.objectStore('products');
+      const rows=await request(catalog.getAll());
+      if(barcode&&rows.some(product=>product.id!==id&&product.barcode===barcode)) throw new Error('Barcode already assigned.');
+      if(!editingItemId&&rows.some(product=>product.id===id))throw new Error('Product ID collision. Save again.');
+      if(editingItemId&&!rows.some(product=>product.id===id)) throw new Error('Item was removed in another tab.');
+      await request(catalog.put({id,name,cat,barcode,price:cents(price)/100,emoji,taxExempt:field('itemTaxExempt').checked}));
+      if(!editingItemId) await moveStock(tx,id,stock,'Opening stock');
+    });
+    await refreshStock();
+    closeModal('itemModal');
+    showToast('Product saved','✓','success');
+  }catch(error){showToast(error.message,'⚠️','error');}
 }
 
 async function deleteItem(id){
-  const p=products.find(x=>x.id===id);
-  if(!confirm(`Remove "${p?.name}" from the catalogue?`))return;
-  await dbDelete('products',id);
-  await dbDelete('inventory',id);
-  delete inventory[id];
-  products=products.filter(x=>x.id!==id);
-  // Remove from active order if present
-  orderItems=orderItems.filter(i=>i.id!==id);
-  renderOrder(); renderCategories(); renderProducts(); renderInventory();
-  populateInvFilter(); updateInventoryBadge();
-  showToast(`${p?.name||'Item'} removed`,'🗑️','error');
+  if(!isAdmin())return;
+  const product=products.find(row=>row.id===id);
+  if(!product||!confirm('Remove '+product.name+' from the catalogue?'))return;
+  try{
+    await writeTransaction(['products','inventory','tickets','movements'],async tx=>{
+      const held=await request(tx.objectStore('tickets').getAll());
+      if(held.some(ticket=>ticket.items.some(item=>item.id===id))) throw new Error('This item is on a held ticket.');
+      const stock=(await request(tx.objectStore('inventory').get(id)))?.stock??0;
+      await moveStock(tx,id,-stock,'Catalogue removal');
+      await request(tx.objectStore('products').delete(id));
+      await request(tx.objectStore('inventory').delete(id));
+    });
+    removeItem(id);
+    await refreshStock();
+  }catch(error){showToast(error.message,'⚠️','error');}
 }
 
 // ──────────────────────────────────────────────────────────────────
 // MODAL HELPERS
 // ──────────────────────────────────────────────────────────────────
 function openModal(id){document.getElementById(id).classList.add('open');}
-function closeModal(id){document.getElementById(id).classList.remove('open');}
-document.querySelectorAll('.modal-backdrop').forEach(b=>{b.addEventListener('click',e=>{if(e.target===b)b.classList.remove('open');});});
+function closeModal(id){if(id==='payModal'&&checkoutBusy)return;field(id).classList.remove('open');}
+document.querySelectorAll('.modal-backdrop').forEach(b=>{b.addEventListener('click',e=>{if(e.target===b&&b.id!=='staffLogin'&&!checkoutBusy)b.classList.remove('open');});});
 
 // ──────────────────────────────────────────────────────────────────
 // TOAST
 // ──────────────────────────────────────────────────────────────────
 function showToast(msg,icon='ℹ️',type=''){
   const c=document.getElementById('toastContainer'),t=document.createElement('div');
-  t.className=`toast ${type}`;t.innerHTML=`<span>${icon}</span>${msg}`;c.appendChild(t);
+  t.className=`toast ${type}`;t.textContent=icon+' '+msg;c.appendChild(t);
   setTimeout(()=>t.remove(),2200);
 }
 
@@ -1278,14 +1391,514 @@ function showToast(msg,icon='ℹ️',type=''){
 // ──────────────────────────────────────────────────────────────────
 async function boot(){
   await initDB();
+  settings=(await dbGet('meta','settings'))?.value??settings;
   await Promise.all([loadProfile(),loadProducts(),loadInventory(),loadOrderNum()]);
+  await initializeStaff();
+  applySettings();
   populateInvFilter();
   renderCategories();
   renderProducts();
   renderOrder();
   updateInventoryBadge();
 }
-boot();
+
+const field=id=>document.getElementById(id);
+const cents=value=>Math.round((Number(value)+Number.EPSILON)*100);
+const money=value=>'$'+Number(value).toFixed(2);
+const validStock=value=>Number.isInteger(value)&&value>=0&&value<=1000000;
+const newKey=()=>crypto.randomUUID?.()??Date.now()+'-'+Math.random().toString(36).slice(2);
+const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const request=query=>new Promise((resolve,reject)=>{
+  query.onsuccess=()=>resolve(query.result);
+  query.onerror=()=>reject(query.error);
+});
+async function writeTransaction(stores,run){
+  const tx=db.transaction(stores,'readwrite');
+  const done=new Promise((resolve,reject)=>{
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(tx.error??new Error('Save canceled.'));
+  });
+  done.catch(()=>{});
+  try{
+    const result=await run(tx);
+    await done;
+    return result;
+  }catch(error){
+    try{tx.abort();}catch{}
+    await done.catch(()=>{});
+    throw error;
+  }
+}
+async function moveStock(tx,id,delta,reason){
+  const store=tx.objectStore('inventory');
+  const previous=(await request(store.get(id)))?.stock??0;
+  const stock=previous+delta;
+  if(!validStock(stock))throw new Error('Stock changed or is insufficient for product '+id+'. Refresh inventory and try again.');
+  await request(store.put({id,stock}));
+  if(delta)await request(tx.objectStore('movements').add({id:newKey(),productId:id,delta,stock,reason,date:new Date().toISOString(),cashier:cashierName}));
+}
+async function refreshStock(){
+  await Promise.all([loadProducts(),loadInventory()]);
+  if(!getCategories().includes(selectedCat))selectedCat='All';
+  renderCategories();renderProducts();renderInventory();updateInventoryBadge();populateInvFilter();
+}
+async function saveStockCounts(entries){
+  if(!isAdmin())return;
+  if(!entries.length)return;
+  const reason=prompt('Reason for adjusting stock?');
+  if(!reason?.trim())return;
+  try{
+    await writeTransaction(['inventory','movements','products'],async tx=>{
+      for(const [id,stock] of entries){
+        if(!validStock(stock)||!await request(tx.objectStore('products').get(id)) || inventory[id]===undefined)throw new Error('Invalid stock or missing product.');
+        const current=(await request(tx.objectStore('inventory').get(id)))?.stock??0;
+        if(current!==inventory[id])throw new Error('Stock changed during counting. Recount after refreshing.');
+        await moveStock(tx,id,stock-current,reason.trim());
+      }
+    });
+    for(const [id] of entries)delete pendingStock[id];
+    await refreshStock();
+    showToast('Stock adjustment recorded','✓','success');
+  }catch(error){
+    await refreshStock();
+    showToast(error.message,'⚠️','error');
+  }
+}
+function scanBarcode(event){
+  if(event.key!=='Enter')return;
+  const code=event.target.value.trim();
+  const item=products.find(product=>product.barcode&&product.barcode===code);
+  if(!item)return;
+  addItem(item.id);
+  event.target.value='';
+  renderProducts();
+}
+let activeTicket=null, checkoutBusy=false, ticketBusy=false, draftReady=false, draftId=newKey();
+function snapshot(){
+  return {items:structuredClone(orderItems),discount,note,service:field('serviceMode').value,table:field('tableLabel').value.trim()};
+}
+function saveDraft(){
+  if(!draftReady||!sessionStaff)return;
+  try{sessionStorage.setItem(draftKey(),JSON.stringify({...snapshot(),activeTicket,draftId}));}catch{}
+}
+async function restoreDraft(){
+  try{
+    const draft=JSON.parse(sessionStorage.getItem(draftKey()));
+    if(draft && !(draft.draftId && await dbGet('meta','sale:'+draft.draftId))){draftId=draft.draftId??draftId;activeTicket=draft.activeTicket;applyTicket(draft);}
+  }catch{}
+  draftReady=true;
+}
+function applyTicket(ticket){
+  orderItems=ticket.items;discount=ticket.discount;note=ticket.note;
+  field('serviceMode').value=ticket.service;field('tableLabel').value=ticket.table;
+  renderOrder();
+}
+function clearOrder(){
+  activeTicket=null;draftId=newKey();
+  applyTicket({items:[],discount:null,note:'',service:'Retail',table:''});
+}
+async function parkTicket(kitchen){
+  if(!sessionStaff||ticketBusy||checkoutBusy||!orderItems.length)return;
+  const data=snapshot();
+  if(data.service==='Dine-in'&&!data.table)return showToast('Enter the table number first','⚠️');
+  if(kitchen&&data.service==='Retail')return showToast('Choose Dine-in or Takeaway for kitchen service','⚠️');
+  const existing=activeTicket;
+  ticketBusy=true;
+  try{
+    const ticket=await writeTransaction(['tickets'],async tx=>{
+      const store=tx.objectStore('tickets');
+      const previous=existing?await request(store.get(existing.id)):null;
+      if(existing&&(previous?.revision!==existing.revision||!canOpenTicket(previous)))throw new Error('Ticket changed. Reopen it before saving.');
+      const changed=JSON.stringify({items:data.items,note:data.note,table:data.table,service:data.service})!==previous?.kitchenSnapshot;
+      const batch=kitchen&&changed?{items:data.items,note:data.note,table:data.table,service:data.service,date:new Date().toISOString(),number:(previous?.batch?.number??0)+1}:previous?.batch;
+      const record={...data,staffCode:previous?.staffCode??sessionStaff.code,staffName:previous?.staffName??sessionStaff.name,id:previous?.id??newKey(),revision:(previous?.revision??0)+1,changedAt:new Date().toISOString(),batch,
+        kitchenSnapshot:kitchen&&changed?JSON.stringify({items:data.items,note:data.note,table:data.table,service:data.service}):previous?.kitchenSnapshot};
+      await request(store.put(record));
+      return record;
+    });
+    if(kitchen){activeTicket={id:ticket.id,revision:ticket.revision};saveDraft();showKitchen(ticket);}
+    else{clearOrder();showToast('Ticket held','✓','success');}
+  }catch(error){showToast(error.message,'⚠️','error');}
+  finally{ticketBusy=false;}
+}
+function holdOrder(){return parkTicket(false);}
+function sendKitchen(){return parkTicket(true);}
+function panel(title,html){
+  field('operationsTitle').textContent=title;
+  field('operationsBody').innerHTML=html;
+  openModal('operationsModal');
+}
+function button(label,action){
+  const control=document.createElement('button');
+  control.className='tb-btn';control.textContent=label;control.onclick=action;
+  return control;
+}
+async function showTickets(){
+  const tickets=(await dbGetAll('tickets')).filter(ticket=>canOpenTicket(ticket)).sort((a,b)=>b.changedAt.localeCompare(a.changedAt));
+  panel('Held tickets',tickets.length?'':'<p>No held tickets.</p>');
+  for(const ticket of tickets){
+    const row=document.createElement('div');row.className='ticket-row';
+    const label=document.createElement('span');
+    label.textContent=[ticket.table||ticket.service,ticket.staffName,ticket.items.reduce((sum,item)=>sum+item.qty,0)+' items',ticket.batch?'Kitchen sent':'Held'].filter(Boolean).join(' · ');
+    row.append(label,button('Resume',()=>{
+      if(orderItems.length && ticket.id!==activeTicket?.id)return showToast('Hold or finish the current order first','⚠️');
+      if(orderItems.length && !confirm('Reload this ticket and discard unsaved edits?'))return;
+      activeTicket={id:ticket.id,revision:ticket.revision};applyTicket(ticket);closeModal('operationsModal');
+    }));
+    if(ticket.batch)row.append(button('Kitchen copy',()=>showKitchen(ticket)));
+    field('operationsBody').append(row);
+  }
+}
+function showKitchen(ticket){
+  const batch=ticket.batch;
+  if(!batch)return;
+  const label=batch.number>1?'REVISED · replace previous ticket':'NEW ORDER';
+  const html='<h1>'+label+'</h1><p>'+escapeHTML(ticket.id.slice(0,8)+' · '+batch.service+' · '+batch.table)+'</p>'+
+    '<p>'+escapeHTML(new Date(batch.date).toLocaleString())+' · Ticket '+batch.number+'</p><ul>'+
+    batch.items.map(item=>'<li>'+item.qty+' × '+escapeHTML(item.name)+'</li>').join('')+'</ul><p>'+escapeHTML(batch.note)+'</p>';
+  panel('Kitchen ticket',html);
+  field('operationsBody').append(button('Print kitchen ticket',()=>printDocument(html)));
+}
+function printDocument(html){
+  const printWindow=window.open('','_blank','width=480,height=680');
+  if(!printWindow)return showToast('Allow popups to print','⚠️');
+  printWindow.document.open();
+  printWindow.document.write('<!doctype html><meta charset="utf-8"><title>POS print</title>'+html);
+  printWindow.document.close();
+  printWindow.focus();printWindow.print();
+}
+async function showStockHistory(){
+  if(!isAdmin())return;
+  const records=(await dbGetAll('movements')).sort((a,b)=>b.date.localeCompare(a.date));
+  panel('Stock movement history',records.length?records.slice(0,100).map(row=>{
+    const item=products.find(product=>product.id===row.productId)?.name??'Product '+row.productId;
+    return '<p>'+escapeHTML(new Date(row.date).toLocaleString()+' · '+item+' · '+(row.delta>0?'+':'')+row.delta+' → '+row.stock+' · '+row.reason+' · '+row.cashier)+'</p>';
+  }).join(''):'<p>No inventory movements recorded.</p>');
+}
+function openSetup(){
+  if(!isAdmin())return;
+  panel('Register setup','<label>Business name <input id="setupBusiness" maxlength="80"></label>'+
+    '<label>Sales tax (%) <input id="setupTax" type="number" min="0" max="100" step=".01"></label>'+
+    '<p>Currency USD. Enter 0 if you do not collect sales tax. The configured rate applies to taxable items after discounts.</p>'+
+    '<button class="tb-btn" onclick="saveSetup()">Save register settings</button>'+
+    '<button class="tb-btn" onclick="showStockHistory()">Stock movement history</button>'+
+    '<button class="tb-btn" onclick="exportBackup()">Download register backup</button>'+
+    '<label>Restore a register backup on this device <input type="file" accept=".json,application/json" onchange="restoreBackup(this.files[0])"></label>');
+  field('setupBusiness').value=settings.business;
+  field('setupTax').value=settings.taxRate??'';
+}
+async function saveSetup(){
+  if(!isAdmin())return;
+  const business=field('setupBusiness').value.trim();
+  const raw=field('setupTax').value, taxRate=Number(raw);
+  if(!business||!raw||!Number.isFinite(taxRate)||taxRate<0||taxRate>100)return showToast('Enter a business name and valid tax rate','⚠️');
+  const value={business,taxRate};
+  await dbPut('meta',{key:'settings',value});
+  settings=value;applySettings();updateTotals();closeModal('operationsModal');
+}
+function applySettings(){
+  document.title=settings.business+' · POS';
+  field('taxAmt').previousElementSibling.textContent=settings.taxRate===null?'Tax (setup required)':'Tax ('+settings.taxRate+'%)';
+}
+function businessDay(value){
+  const date=new Date(value);
+  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+async function readLedger(){
+  const tx=db.transaction(['receipts','refunds'],'readonly');
+  const [receipts,refunds]=await Promise.all(['receipts','refunds'].map(name=>request(tx.objectStore(name).getAll())));
+  return {receipts,refunds};
+}
+async function openDaily(date=businessDay(new Date())){
+  if(!isAdmin())return;
+  const {receipts,refunds}=await readLedger();
+  const sales=receipts.filter(row=>businessDay(row.date)===date);
+  const returned=refunds.filter(row=>businessDay(row.date)===date);
+  const sum=rows=>rows.reduce((total,row)=>total+cents(row.total),0);
+  const net=sum(sales)-sum(returned);
+  const cash=sum(sales.filter(row=>row.payMethod==='cash'))-sum(returned.filter(row=>row.payMethod==='cash'));
+  const tax=sales.reduce((total,row)=>total+cents(row.tax),0)-returned.reduce((total,row)=>total+cents(receipts.find(sale=>sale.id===row.id)?.tax??0),0);
+  const methods=['cash','card','mobile'].map(method=>'<li>'+method+' '+money((sum(sales.filter(row=>row.payMethod===method))-sum(returned.filter(row=>row.payMethod===method)))/100)+'</li>').join('');
+  panel('Daily close','<label>Business date <input id="closeDate" type="date" onchange="openDaily(this.value)"></label>'+
+    '<p>Sales '+sales.length+' · '+money(sum(sales)/100)+'<br>Refunds '+returned.length+' · '+money(sum(returned)/100)+'<br>Net collected '+money(net/100)+'<br>Net tax '+money(tax/100)+'</p>'+
+    '<ul>'+methods+'</ul><label>Opening cash <input id="openingCash" type="number" min="0" step=".01"></label>'+
+    '<label>Counted drawer <input id="countedCash" type="number" min="0" step=".01"></label>'+
+    '<p id="drawerResult"></p><button class="tb-btn" id="recordClose">Save drawer count</button><button class="tb-btn" onclick="exportSales()">Export sales CSV</button>');
+  field('closeDate').value=date;
+  const prior=(await dbGet('meta','close:'+date))?.value;
+  if(!field('recordClose')||field('closeDate').value!==date)return;
+  if(prior){field('openingCash').value=prior.opening/100;field('countedCash').value=prior.counted/100;}
+  function reconcile(){
+    const opening=cents(field('openingCash').value);
+    const counted=cents(field('countedCash').value);
+    const variance=counted-opening-cash;
+    field('drawerResult').textContent='Expected '+money((opening+cash)/100)+(field('countedCash').value?' · Difference '+money(variance/100):'');
+    return {opening,counted,variance};
+  }
+  field('openingCash').oninput=reconcile;field('countedCash').oninput=reconcile;
+  field('recordClose').onclick=async()=>{
+    const values=reconcile();
+    if(!field('countedCash').value||!field('openingCash').value||!field('closeDate').value||values.counted<0||values.opening<0)return showToast('Enter opening and counted cash','⚠️');
+    const value={...values,net,cash,date,cashier:cashierName,recordedAt:new Date().toISOString()};
+    await writeTransaction(['meta'],async tx=>{
+      const store=tx.objectStore('meta');
+      await request(store.put({key:'close:'+date,value}));
+      await request(store.add({key:'closeHistory:'+newKey(),value}));
+    });
+    showToast('Drawer count saved','✓','success');
+  };
+  reconcile();
+}
+function downloadText(name,body,type){
+  const url=URL.createObjectURL(new Blob([body],{type}));
+  const anchor=document.createElement('a');anchor.href=url;anchor.download=name;anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function csvCell(value){
+  let text=String(value??'');
+  if(typeof value==='string'&&(/^[\t\r\n]/.test(text)||/^\s*[=+@-]/.test(text)))text="'"+text;
+  return '"'+text.replaceAll('"','""')+'"';
+}
+async function exportSales(){
+  if(!isAdmin())return;
+  const {receipts,refunds}=await readLedger();
+  const sales=receipts.map(row=>[row.date,'Sale',row.orderNum,row.payMethod,row.total,row.tax,row.cashier,row.staffCode??'',row.reference??'']);
+  const returns=refunds.map(row=>{
+    const sale=receipts.find(record=>record.id===row.id);
+    return [row.date,'Refund',sale?.orderNum,row.payMethod,-row.total,-(sale?.tax??0),row.cashier,row.staffCode??'',row.reason];
+  });
+  const header=['Timestamp','Type','Receipt','Method','Total USD','Tax USD','Cashier','Staff code','Reference or reason'];
+  downloadText('POS-sales.csv',[header,...sales.concat(returns).sort((a,b)=>a[0].localeCompare(b[0]))].map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+}
+const backupStores=['receipts','inventory','products','meta','tickets','refunds','movements'];
+async function exportBackup(){
+  if(!isAdmin())return;
+  const tx=db.transaction(backupStores,'readonly');
+  const rows=await Promise.all(backupStores.map(store=>request(tx.objectStore(store).getAll())));
+  downloadText('POS-backup-'+businessDay(new Date())+'.json',JSON.stringify({version:1,stores:Object.fromEntries(backupStores.map((name,index)=>[name,rows[index]]))}),'application/json');
+}
+async function restoreBackup(file){
+  if(!isAdmin())return;
+  if(!file)return;
+  try{
+    const data=JSON.parse(await file.text());
+    if(data.version!==1||backupStores.some(name=>!Array.isArray(data.stores?.[name])))throw new Error('Choose an Elio POS register backup.');
+    if(data.stores.products.some(row=>!Number.isSafeInteger(row.id)||typeof row.name!=='string'||typeof row.cat!=='string'||!Number.isFinite(row.price))||
+       data.stores.inventory.some(row=>!validStock(row.stock))||
+       data.stores.receipts.some(row=>!Array.isArray(row.items)||!Number.isFinite(row.total)||!Number.isFinite(row.tax)||typeof row.orderNum!=='string'||typeof row.cashier!=='string')||
+       data.stores.refunds.some(row=>!data.stores.receipts.some(sale=>sale.id===row.id)))throw new Error('Backup contains invalid register records.');
+    if(!confirm('Replace this register’s saved sales, products, tickets and settings with the backup?'))return;
+    await writeTransaction(backupStores,async tx=>{
+      for(const name of backupStores){
+        const store=tx.objectStore(name);
+        await request(store.clear());
+        for(const row of data.stores[name])await request(store.add(row));
+      }
+    });
+    for(const key of Object.keys(sessionStorage))if(key.startsWith('ElioPOS.draft'))sessionStorage.removeItem(key);
+    location.reload();
+  }catch(error){showToast(error.message,'⚠️','error');}
+}
+
+
+let sessionStaff=null;
+let signInBusy=false;
+let loginFailures=0;
+let retryAfter=0;
+const staffKey=code=>'staff:'+code;
+const draftKey=()=>'ElioPOS.draft:'+sessionStaff.code;
+const isAdmin=()=>sessionStaff?.role==='admin';
+const canOpenTicket=(ticket,operator=sessionStaff)=>Boolean(ticket&&operator&&(operator.role==='admin'||ticket.staffCode===operator.code));
+const hex=bytes=>Array.from(bytes,value=>value.toString(16).padStart(2,'0')).join('');
+const unhex=value=>new Uint8Array(value.match(/.{2}/g).map(pair=>parseInt(pair,16)));
+async function derivePassword(password,salt){
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:210000,salt:unhex(salt)},key,256);
+  return hex(new Uint8Array(bits));
+}
+async function staffCredentials(password){
+  const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
+  return {salt,hash:await derivePassword(password,salt)};
+}
+async function initializeStaff(){
+  if(!crypto.subtle)throw new Error('Open the register from a secure browser origin.');
+  if(!await dbGet('meta',staffKey('100'))){
+    const credentials=await staffCredentials('100');
+    await writeTransaction(['meta'],async tx=>{
+      const store=tx.objectStore('meta');
+      if(!await request(store.get(staffKey('100')))){
+        await request(store.add({key:staffKey('100'),value:{code:'100',name:'Administrator',role:'admin',active:true,...credentials}}));
+      }
+    });
+  }
+  field('staffStatus').textContent='';
+  field('staffSignIn').disabled=false;
+  field('staffCode').focus();
+}
+function safeEqual(a,b){
+  if(a.length!==b.length)return false;
+  let diff=0;
+  for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+  return diff===0;
+}
+async function signIn(event){
+  event.preventDefault();
+  if(signInBusy||sessionStaff)return;
+  const code=field('staffCode').value.trim();
+  const password=field('staffPassword').value;
+  if(Date.now()<retryAfter){field('staffStatus').textContent='Wait a few seconds before trying again.';return;}
+  signInBusy=true;field('staffSignIn').disabled=true;
+  try{
+    const staff=(await dbGet('meta',staffKey(code)))?.value;
+    const attempt=await derivePassword(password,staff?.salt??'00000000000000000000000000000000');
+    if(!staff?.active||!safeEqual(attempt,staff.hash)){
+      field('staffStatus').textContent='Code or password is incorrect.';
+      if(++loginFailures>=5){retryAfter=Date.now()+15000;loginFailures=0;}
+      return;
+    }
+    loginFailures=0;retryAfter=0;
+    sessionStaff={code:staff.code,name:staff.name,role:staff.role};
+    cashierName=staff.name;cashierRole=staff.role==='admin'?'Administrator':'Server';
+    applyProfile();
+    document.body.classList.toggle('server-session',!isAdmin());
+    field('staffLogin').classList.remove('open');
+    document.body.classList.remove('staff-locked');
+    field('staffStatus').textContent='';
+    settings=(await dbGet('meta','settings'))?.value??settings;
+    await refreshStock();await loadOrderNum();
+    await restoreDraft();
+    applySettings();renderOrder();
+    if(isAdmin())await openAdmin();
+  }catch(error){
+    if(sessionStaff)signOut();
+    field('staffStatus').textContent=error.message;
+  }finally{
+    field('staffPassword').value='';
+    field('staffSignIn').disabled=false;
+    signInBusy=false;
+  }
+}
+function signOut(){
+  if(!sessionStaff)return;
+  if(checkoutBusy||ticketBusy)return showToast('Wait for the current operation to finish','⚠️');
+  saveDraft();
+  draftReady=false;
+  clearOrder();
+  currentReceipt=null;
+  switchTab('register');
+  sessionStaff=null;
+  document.body.classList.add('staff-locked');
+  document.querySelectorAll('.modal-backdrop').forEach(modal=>modal.classList.remove('open'));
+  field('operationsBody').replaceChildren();
+  closeProfile();
+  field('staffLogin').classList.add('open');
+  field('staffCode').value='';
+  field('staffPassword').value='';
+  field('staffStatus').textContent='';
+  field('staffCode').focus();
+}
+async function openAdmin(){
+  if(!isAdmin())return;
+  const [meta,ledger,tickets]=await Promise.all([dbGetAll('meta'),readLedger(),dbGetAll('tickets')]);
+  if(!isAdmin())return;
+  const accounts=meta.filter(entry=>entry.key.startsWith('staff:')).map(entry=>entry.value).sort((a,b)=>a.name.localeCompare(b.name));
+  const date=businessDay(new Date());
+  const today=ledger.receipts.filter(row=>businessDay(row.date)===date);
+  const refunds=ledger.refunds.filter(row=>businessDay(row.date)===date);
+  const net=today.reduce((sum,row)=>sum+cents(row.total),0)-refunds.reduce((sum,row)=>sum+cents(row.total),0);
+  panel('Admin panel','<p>Today · '+today.length+' sales · '+refunds.length+' refunds · '+money(net/100)+' net collected</p>'+
+    '<p>'+tickets.length+' held tickets · '+accounts.filter(a=>a.role==='server'&&a.active).length+' active servers</p>'+
+    '<div class="staff-actions" id="adminActions"></div><h3>Staff accounts</h3><table class="staff-table"><thead><tr><th>Code</th><th>Name</th><th>Status</th><th>Actions</th></tr></thead><tbody id="staffRows"></tbody></table>');
+  const actions=field('adminActions');
+  actions.append(button('Add server',()=>staffEditor()),button('Daily close',()=>openDaily()),button('Orders',()=>{closeModal('operationsModal');switchTab('orders');}),
+    button('Inventory',()=>{closeModal('operationsModal');switchTab('inventory');}),button('All held tickets',showTickets),button('Server sales',showServerSales),
+    button('Register setup',openSetup));
+  for(const account of accounts){
+    const row=document.createElement('tr');
+    for(const value of [account.code,account.name,account.role==='admin'?'Admin':account.active?'Active':'Disabled']){
+      const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+    }
+    const controls=document.createElement('td');
+    controls.append(button('Edit',()=>staffEditor(account)));
+    if(account.role==='server'){
+      controls.append(button(account.active?'Disable':'Enable',()=>setStaffActive(account.code,!account.active)));
+    }
+    row.append(controls);field('staffRows').append(row);
+  }
+}
+function staffEditor(account){
+  if(!isAdmin())return;
+  panel(account?'Edit staff account':'Add server','<form class="operations" id="staffEditor">'+
+    '<label>Server code <input id="editStaffCode" inputmode="numeric" maxlength="12" required></label>'+
+    '<label>Name <input id="editStaffName" maxlength="80" required></label>'+
+    '<label>'+ (account?'New password (optional)':'Password')+' <input id="editStaffPassword" type="password" autocomplete="new-password" maxlength="128" '+(account?'':'required')+'></label>'+
+    '<div class="staff-actions"><button class="btn-primary" id="staffSave">Save account</button><button class="tb-btn" type="button" onclick="openAdmin()">Back</button></div></form>');
+  if(account){
+    field('editStaffCode').value=account.code;field('editStaffCode').disabled=true;
+    field('editStaffName').value=account.name;
+  }
+  field('staffEditor').onsubmit=event=>saveStaff(event,account);
+}
+async function saveStaff(event,account){
+  event.preventDefault();
+  if(!isAdmin())return;
+  const code=field('editStaffCode').value.trim(),name=field('editStaffName').value.trim(),password=field('editStaffPassword').value;
+  if(!/^\d{1,12}$/.test(code)||!name||(!account&&code==='100'))return showToast('Enter a name and an unused numeric code','⚠️');
+  if((password||!account)&&password.length<4)return showToast('Use a password with at least four characters','⚠️');
+  field('staffSave').disabled=true;
+  try{
+    const credentials=password?await staffCredentials(password):null;
+    if(!isAdmin())return;
+    await writeTransaction(['meta'],async tx=>{
+      const store=tx.objectStore('meta');
+      const previous=(await request(store.get(staffKey(code))))?.value;
+      if(!account&&previous)throw new Error('This server code already exists.');
+      if(account&&!previous)throw new Error('This staff account no longer exists.');
+      const value={...previous,...credentials,code,name,role:previous?.role??'server',active:previous?.active??true};
+      await request(store.put({key:staffKey(code),value}));
+    });
+    if(sessionStaff.code===code){sessionStaff.name=name;cashierName=name;applyProfile();}
+    await openAdmin();
+    showToast('Staff account saved','✓','success');
+  }catch(error){showToast(error.message,'⚠️','error');if(field('staffSave'))field('staffSave').disabled=false;}
+}
+async function setStaffActive(code,active){
+  if(!isAdmin()||code==='100')return;
+  try{
+    await writeTransaction(['meta'],async tx=>{
+      const store=tx.objectStore('meta');
+      const account=(await request(store.get(staffKey(code))))?.value;
+      if(account?.role!=='server')throw new Error('Server account was not found.');
+      await request(store.put({key:staffKey(code),value:{...account,active}}));
+    });
+    await openAdmin();
+  }catch(error){showToast(error.message,'⚠️','error');}
+}
+async function showServerSales(date=businessDay(new Date())){
+  if(!isAdmin())return;
+  const {receipts,refunds}=await readLedger();
+  if(!isAdmin())return;
+  const summary=new Map();
+  function line(sale){
+    const key=sale.staffCode??'legacy:'+sale.cashier;
+    if(!summary.has(key))summary.set(key,{name:sale.cashier,code:sale.staffCode??'Legacy',sales:0,gross:0,refunds:0});
+    return summary.get(key);
+  }
+  for(const sale of receipts.filter(record=>businessDay(record.date)===date)){
+    const row=line(sale);row.sales++;row.gross+=cents(sale.total);
+  }
+  for(const refund of refunds.filter(record=>businessDay(record.date)===date)){
+    const sale=receipts.find(record=>record.id===refund.id);
+    if(sale)line(sale).refunds+=cents(refund.total);
+  }
+  panel('Server sales','<label>Business date <input id="serverSalesDate" type="date" onchange="showServerSales(this.value)"></label>'+
+    '<table class="staff-table"><thead><tr><th>Server</th><th>Sales</th><th>Collected</th><th>Refunds</th><th>Net</th></tr></thead><tbody>'+
+    Array.from(summary.values(),row=>'<tr><td>'+escapeHTML(row.name+' · '+row.code)+'</td><td>'+row.sales+'</td><td>'+money(row.gross/100)+'</td><td>'+money(row.refunds/100)+'</td><td>'+money((row.gross-row.refunds)/100)+'</td></tr>').join('')+
+    '</tbody></table><button class="tb-btn" onclick="openAdmin()">Back to admin</button>');
+  field('serverSalesDate').value=date;
+}
+
+boot().catch(error=>{field('staffStatus').textContent='Register could not open. '+error.message;});
 </script>
 </body>
 </html>
